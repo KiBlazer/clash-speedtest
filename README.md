@@ -1,0 +1,101 @@
+# clash-speedtest
+
+`clash-speedtest` is a Go CLI for measuring real Clash Verge proxy quality. It is tuned for AI programming workflows, with default targets for OpenAI, GitHub, npm, and reference download throughput.
+
+## Build
+
+```bash
+go build ./...
+go build -o clash-speedtest .
+```
+
+## Commands
+
+Measure the currently selected Clash node:
+
+```bash
+clash-speedtest current
+```
+
+List selectable proxy groups from Clash External Controller:
+
+```bash
+clash-speedtest groups
+```
+
+Test a group by name:
+
+```bash
+clash-speedtest group "Proxy"
+```
+
+Choose a group interactively:
+
+```bash
+clash-speedtest group
+```
+
+Print JSON output:
+
+```bash
+clash-speedtest group "Proxy" --json
+```
+
+List built-in targets:
+
+```bash
+clash-speedtest targets list
+```
+
+## Configuration
+
+`current` mode only needs the local proxy port. `groups` and `group` mode require Clash Verge's External Controller.
+
+Default config path:
+
+```text
+~/.config/clash-speedtest/config.toml
+```
+
+Create the default config:
+
+```bash
+clash-speedtest config init
+```
+
+Example:
+
+```toml
+[clash]
+controller = "http://127.0.0.1:9090"
+secret = ""
+proxy = "http://127.0.0.1:7890"
+
+[score]
+connectivity_weight = 0.45
+latency_weight = 0.30
+throughput_weight = 0.20
+stability_weight = 0.05
+
+[[targets]]
+name = "openai"
+kind = "http"
+url = "https://api.openai.com/v1/models"
+method = "GET"
+timeout = "8s"
+weight = 3.0
+expect_status = [200, 401, 403]
+```
+
+Command-line flags override config values:
+
+```bash
+clash-speedtest current --proxy http://127.0.0.1:7890
+clash-speedtest groups --controller http://127.0.0.1:9090 --secret your-secret
+```
+
+## Notes
+
+- `current` does not switch nodes and does not require Controller access.
+- `group` switches nodes one at a time and attempts to restore the original node afterward.
+- A failed target or failed node is recorded in the result instead of aborting the whole group test.
