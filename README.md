@@ -11,6 +11,14 @@ go build -o clash-speedtest .
 
 ## Commands
 
+Start the beginner-friendly interactive menu:
+
+```bash
+clash-speedtest
+```
+
+The interactive menu detects Clash Verge, lets you choose a proxy group, tests the nodes, shows the recommended node, and asks whether to switch to it.
+
 Measure the currently selected Clash node:
 
 ```bash

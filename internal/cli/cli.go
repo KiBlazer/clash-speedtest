@@ -14,6 +14,7 @@ import (
 	"clash-speedtest/internal/app"
 	"clash-speedtest/internal/clash"
 	"clash-speedtest/internal/config"
+	"clash-speedtest/internal/detect"
 	"clash-speedtest/internal/output"
 	"clash-speedtest/internal/score"
 
@@ -31,7 +32,10 @@ type options struct {
 }
 
 func Run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+	if len(args) == 0 {
+		return runInteractive(context.Background(), stdin, stdout, stderr)
+	}
+	if args[0] == "--help" || args[0] == "-h" {
 		printHelp(stdout)
 		return 0
 	}
@@ -52,6 +56,109 @@ func Run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		printHelp(stderr)
 		return 2
 	}
+}
+
+func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer) int {
+	input := bufio.NewReader(stdin)
+	fmt.Fprintln(stdout, "Detecting Clash Verge...")
+	cfg, err := config.Load("")
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	controller, err := detect.Controller(ctx, controllerCandidates(cfg.Clash.Controller))
+	if err != nil {
+		fmt.Fprintln(stderr, "could not detect Controller:", err)
+		fmt.Fprintln(stderr, "try: clash-speedtest groups --controller unix:///tmp/verge/verge-mihomo.sock")
+		return 1
+	}
+	cfg.Clash.Controller = controller
+	fmt.Fprintf(stdout, "  ok  Controller: %s\n", controller)
+
+	proxy, err := detect.Proxy(ctx, proxyCandidates(cfg.Clash.Proxy), "https://api.github.com/rate_limit")
+	if err != nil {
+		fmt.Fprintln(stderr, "could not detect proxy:", err)
+		fmt.Fprintln(stderr, "try: clash-speedtest current --proxy http://127.0.0.1:7897")
+		return 1
+	}
+	cfg.Clash.Proxy = proxy
+	fmt.Fprintf(stdout, "  ok  Proxy:      %s\n\n", proxy)
+
+	client := app.NewClashClient(cfg)
+	groups, err := app.Groups(ctx, client)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	groupName, err := selectGroup(input, stdout, groups)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	group, err := client.Group(ctx, groupName)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	ok, err := confirm(input, stdout, fmt.Sprintf("About to test %s, %d nodes.\nThe tool will temporarily switch this Clash group and restore the original node afterward.\n\nContinue?", group.Name, len(group.Options)))
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	if !ok {
+		fmt.Fprintln(stdout, "Canceled.")
+		return 0
+	}
+
+	results, warnings, err := app.Group(ctx, cfg, client, func(string) app.Measurer {
+		return app.DefaultMeasurer(cfg.Clash.Proxy)
+	}, groupName, 800*time.Millisecond)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	for _, warning := range warnings {
+		fmt.Fprintln(stderr, "warning:", warning)
+	}
+	if len(results) > 0 {
+		fmt.Fprintf(stdout, "\nRecommended node: %s\n\n", results[0].NodeName)
+	}
+	if code := writeResults(stdout, stderr, results, false); code != 0 {
+		return code
+	}
+	if len(results) == 0 {
+		return 0
+	}
+	ok, err = confirm(input, stdout, fmt.Sprintf("Switch %s to %s?", groupName, results[0].NodeName))
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	if !ok {
+		return 0
+	}
+	if err := client.Select(ctx, groupName, results[0].NodeName); err != nil {
+		fmt.Fprintf(stderr, "failed to switch %s to %s: %v\n", groupName, results[0].NodeName, err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Switched %s to %s.\n", groupName, results[0].NodeName)
+	return 0
+}
+
+func controllerCandidates(configured string) []string {
+	candidates := []string{}
+	if configured != "" {
+		candidates = append(candidates, configured)
+	}
+	return append(candidates, "unix:///tmp/verge/verge-mihomo.sock", "http://127.0.0.1:9090")
+}
+
+func proxyCandidates(configured string) []string {
+	candidates := []string{}
+	if configured != "" {
+		candidates = append(candidates, configured)
+	}
+	return append(candidates, "http://127.0.0.1:7897", "http://127.0.0.1:7890", "http://127.0.0.1:7891")
 }
 
 func runCurrent(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -293,6 +400,16 @@ func selectGroup(stdin io.Reader, stdout io.Writer, groups []clash.Group) (strin
 		return "", fmt.Errorf("invalid group selection")
 	}
 	return groups[choice-1].Name, nil
+}
+
+func confirm(stdin io.Reader, stdout io.Writer, prompt string) (bool, error) {
+	fmt.Fprintf(stdout, "%s [Y/n] ", prompt)
+	line, err := bufio.NewReader(stdin).ReadString('\n')
+	if err != nil && strings.TrimSpace(line) == "" {
+		return false, err
+	}
+	answer := strings.ToLower(strings.TrimSpace(line))
+	return answer == "" || answer == "y" || answer == "yes", nil
 }
 
 func isTerminal(r io.Reader) bool {

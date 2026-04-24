@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"strings"
 	"testing"
+
+	"clash-speedtest/internal/clash"
 )
 
 func TestRunRejectsUnknownCommand(t *testing.T) {
@@ -38,6 +41,58 @@ func TestRunHelpPrintsCommands(t *testing.T) {
 		if !strings.Contains(stdout.String(), want) {
 			t.Fatalf("stdout = %q, want %q", stdout.String(), want)
 		}
+	}
+}
+
+func TestConfirmDefaultsToYes(t *testing.T) {
+	var stdout bytes.Buffer
+	ok, err := confirm(strings.NewReader("\n"), &stdout, "Continue?")
+	if err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	if !ok {
+		t.Fatalf("expected default yes")
+	}
+}
+
+func TestConfirmRejectsNo(t *testing.T) {
+	var stdout bytes.Buffer
+	ok, err := confirm(strings.NewReader("n\n"), &stdout, "Continue?")
+	if err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	if ok {
+		t.Fatalf("expected no")
+	}
+}
+
+func TestRunNoArgsStartsInteractiveMode(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{}, strings.NewReader(""), &stdout, &stderr)
+	if code == 0 {
+		t.Fatalf("expected non-zero without detectable local Clash in test environment")
+	}
+	if !strings.Contains(stdout.String(), "Detecting Clash Verge") {
+		t.Fatalf("stdout = %q", stdout.String())
+	}
+}
+
+func TestSelectThenConfirmCanShareBufferedInput(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader("1\nn\n"))
+	var stdout bytes.Buffer
+	group, err := selectGroup(reader, &stdout, []clash.Group{{Name: "Tuic", Now: "a", Options: []string{"a", "b"}}})
+	if err != nil {
+		t.Fatalf("selectGroup: %v", err)
+	}
+	if group != "Tuic" {
+		t.Fatalf("group = %q", group)
+	}
+	ok, err := confirm(reader, &stdout, "Continue?")
+	if err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	if ok {
+		t.Fatalf("expected no")
 	}
 }
 
