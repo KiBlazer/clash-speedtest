@@ -102,6 +102,7 @@ func runGroups(ctx context.Context, args []string, stdout, stderr io.Writer) int
 }
 
 func runGroup(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	args = reorderGroupArgs(args)
 	opts, rest, err := parseFlags("group", args, stderr)
 	if err != nil {
 		return 2
@@ -142,6 +143,46 @@ func runGroup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		fmt.Fprintln(stderr, "warning:", warning)
 	}
 	return writeResults(stdout, stderr, results, opts.json)
+}
+
+func reorderGroupArgs(args []string) []string {
+	valueFlags := map[string]bool{
+		"--config":     true,
+		"--controller": true,
+		"--secret":     true,
+		"--proxy":      true,
+		"--timeout":    true,
+	}
+	boolFlags := map[string]bool{
+		"--json":            true,
+		"--non-interactive": true,
+	}
+	var flags []string
+	var positional []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if strings.HasPrefix(arg, "--") {
+			name := arg
+			if eq := strings.Index(arg, "="); eq >= 0 {
+				name = arg[:eq]
+			}
+			switch {
+			case valueFlags[name]:
+				flags = append(flags, arg)
+				if !strings.Contains(arg, "=") && i+1 < len(args) {
+					flags = append(flags, args[i+1])
+					i++
+				}
+			case boolFlags[name]:
+				flags = append(flags, arg)
+			default:
+				positional = append(positional, arg)
+			}
+			continue
+		}
+		positional = append(positional, arg)
+	}
+	return append(flags, positional...)
 }
 
 func runTargets(args []string, stdout, stderr io.Writer) int {

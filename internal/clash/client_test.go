@@ -3,8 +3,11 @@ package clash
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -72,5 +75,33 @@ func TestMissingGroupMentionsName(t *testing.T) {
 	_, err := New(server.URL, "", server.Client()).Group(context.Background(), "Missing")
 	if err == nil || !strings.Contains(err.Error(), "Missing") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestUnixSocketController(t *testing.T) {
+	socketPath := filepath.Join(t.TempDir(), "mihomo.sock")
+	listener, err := net.Listen("unix", socketPath)
+	if err != nil {
+		t.Fatalf("Listen unix: %v", err)
+	}
+	defer os.Remove(socketPath)
+	server := http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/proxies" {
+			http.NotFound(w, r)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"proxies": map[string]any{
+			"AI": map[string]any{"type": "Selector", "now": "a", "all": []string{"a", "b"}},
+		}})
+	})}
+	go server.Serve(listener)
+	defer server.Shutdown(context.Background())
+
+	groups, err := New("unix://"+socketPath, "", nil).Groups(context.Background())
+	if err != nil {
+		t.Fatalf("Groups: %v", err)
+	}
+	if len(groups) != 1 || groups[0].Name != "AI" {
+		t.Fatalf("groups = %#v", groups)
 	}
 }

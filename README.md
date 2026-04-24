@@ -23,6 +23,12 @@ List selectable proxy groups from Clash External Controller:
 clash-speedtest groups
 ```
 
+For Clash Verge Rev on Linux, the Controller may be exposed as a Unix socket:
+
+```bash
+clash-speedtest groups --controller unix:///tmp/verge/verge-mihomo.sock
+```
+
 Test a group by name:
 
 ```bash
@@ -39,6 +45,12 @@ Print JSON output:
 
 ```bash
 clash-speedtest group "Proxy" --json
+```
+
+Flags may be placed before or after the group name:
+
+```bash
+clash-speedtest group Tuic --controller unix:///tmp/verge/verge-mihomo.sock --proxy http://127.0.0.1:7897
 ```
 
 List built-in targets:
@@ -92,6 +104,15 @@ Command-line flags override config values:
 ```bash
 clash-speedtest current --proxy http://127.0.0.1:7890
 clash-speedtest groups --controller http://127.0.0.1:9090 --secret your-secret
+```
+
+Unix socket Controller example:
+
+```toml
+[clash]
+controller = "unix:///tmp/verge/verge-mihomo.sock"
+secret = ""
+proxy = "http://127.0.0.1:7897"
 ```
 
 ## Notes

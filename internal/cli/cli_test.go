@@ -51,3 +51,11 @@ func TestRunTargetsList(t *testing.T) {
 		t.Fatalf("stdout = %q", stdout.String())
 	}
 }
+
+func TestReorderGroupArgsAllowsFlagsAfterGroupName(t *testing.T) {
+	got := reorderGroupArgs([]string{"Tuic", "--controller", "unix:///tmp/verge.sock", "--proxy=http://127.0.0.1:7897", "--json"})
+	want := []string{"--controller", "unix:///tmp/verge.sock", "--proxy=http://127.0.0.1:7897", "--json", "Tuic"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got %#v, want %#v", got, want)
+	}
+}

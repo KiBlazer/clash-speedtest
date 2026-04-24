@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -27,6 +28,20 @@ type Group struct {
 }
 
 func New(baseURL, secret string, httpClient *http.Client) *Client {
+	if strings.HasPrefix(baseURL, "unix://") {
+		socketPath := strings.TrimPrefix(baseURL, "unix://")
+		if httpClient == nil {
+			httpClient = &http.Client{}
+		}
+		clone := *httpClient
+		clone.Transport = &http.Transport{
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
+			},
+		}
+		httpClient = &clone
+		return &Client{BaseURL: "http://unix", Secret: secret, HTTP: httpClient}
+	}
 	if httpClient == nil {
 		httpClient = http.DefaultClient
 	}
