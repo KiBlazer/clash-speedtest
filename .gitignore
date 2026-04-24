@@ -1,0 +1,30 @@
+# Build artifacts
+/clash-speedtest
+/bin/
+/dist/
+/build/
+*.exe
+*.test
+
+# Go test and coverage output
+coverage.out
+coverage.html
+*.coverprofile
+
+# Local configuration and secrets
+.env
+.env.*
+config.local.toml
+*.secret.toml
+
+# Logs and temporary files
+*.log
+*.tmp
+tmp/
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
