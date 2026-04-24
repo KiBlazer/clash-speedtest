@@ -23,6 +23,7 @@ type Target struct {
 type TargetResult struct {
 	Name        string        `json:"name"`
 	Kind        string        `json:"kind"`
+	Weight      float64       `json:"weight,omitempty"`
 	Success     bool          `json:"success"`
 	StatusCode  int           `json:"status_code,omitempty"`
 	Duration    time.Duration `json:"duration"`
@@ -80,7 +81,7 @@ func runTarget(ctx context.Context, client *http.Client, target Target) TargetRe
 	}
 	defer res.Body.Close()
 
-	result := TargetResult{Name: target.Name, Kind: target.Kind, StatusCode: res.StatusCode}
+	result := TargetResult{Name: target.Name, Kind: target.Kind, Weight: target.Weight, StatusCode: res.StatusCode}
 	if target.Kind == "download" {
 		n, copyErr := io.Copy(io.Discard, res.Body)
 		result.Duration = time.Since(start)
@@ -107,7 +108,7 @@ func runTarget(ctx context.Context, client *http.Client, target Target) TargetRe
 }
 
 func failed(target Target, duration time.Duration, err error) TargetResult {
-	return TargetResult{Name: target.Name, Kind: target.Kind, Duration: duration, Error: err.Error()}
+	return TargetResult{Name: target.Name, Kind: target.Kind, Weight: target.Weight, Duration: duration, Error: err.Error()}
 }
 
 func statusExpected(status int, expected []int) bool {

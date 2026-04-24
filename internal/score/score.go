@@ -31,21 +31,32 @@ func Calculate(result NodeResult, weights Weights) NodeResult {
 		return result
 	}
 
-	var ok int
+	var totalTargetWeight float64
+	var okWeight float64
 	var latencySum time.Duration
-	var latencyCount int
+	var latencyWeight float64
 	var bytesPerSec float64
+	var throughputWeight float64
+	var failedWeight float64
 	failures := append([]string{}, result.Failures...)
 
 	for _, target := range result.Targets {
+		targetWeight := target.Weight
+		if targetWeight <= 0 {
+			targetWeight = 1
+		}
+		totalTargetWeight += targetWeight
 		if target.Success {
-			ok++
+			okWeight += targetWeight
 			if target.Duration > 0 {
-				latencySum += target.Duration
-				latencyCount++
+				latencySum += time.Duration(float64(target.Duration) * targetWeight)
+				latencyWeight += targetWeight
 			}
 			if target.BytesPerSec > bytesPerSec {
 				bytesPerSec = target.BytesPerSec
+			}
+			if target.Kind == "download" && target.BytesPerSec > 0 {
+				throughputWeight += targetWeight
 			}
 			continue
 		}
@@ -54,16 +65,20 @@ func Calculate(result NodeResult, weights Weights) NodeResult {
 		} else {
 			failures = append(failures, target.Name+": failed")
 		}
+		failedWeight += targetWeight
 	}
 
-	connectivity := float64(ok) / float64(len(result.Targets))
+	if totalTargetWeight == 0 {
+		totalTargetWeight = float64(len(result.Targets))
+	}
+	connectivity := okWeight / totalTargetWeight
 	latency := 0.0
-	if latencyCount > 0 {
-		avg := latencySum.Seconds() / float64(latencyCount)
+	if latencyWeight > 0 {
+		avg := latencySum.Seconds() / latencyWeight
 		latency = clamp01(1 - avg/5)
 	}
-	throughput := clamp01(bytesPerSec / (25 * 1024 * 1024))
-	stability := clamp01(1 - float64(len(failures))/float64(len(result.Targets)))
+	throughput := clamp01(bytesPerSec/(25*1024*1024)) * clamp01(throughputWeight/totalTargetWeight)
+	stability := clamp01(1 - failedWeight/totalTargetWeight)
 
 	totalWeight := weights.Connectivity + weights.Latency + weights.Throughput + weights.Stability
 	if totalWeight <= 0 {
