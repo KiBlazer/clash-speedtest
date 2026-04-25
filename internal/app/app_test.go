@@ -32,9 +32,10 @@ func (f *fakeClash) Group(ctx context.Context, name string) (clash.Group, error)
 
 func (f *fakeClash) Select(ctx context.Context, groupName, nodeName string) error {
 	f.selected = append(f.selected, nodeName)
-	if f.restoreErr && nodeName == f.group.Now {
+	if f.restoreErr && nodeName == "node-a" && len(f.selected) > 1 {
 		return errors.New("restore failed")
 	}
+	f.group.Now = nodeName
 	return nil
 }
 
@@ -146,6 +147,26 @@ func TestFilterOptionsByKeyword(t *testing.T) {
 	got = FilterOptions([]string{"Singapore 01", "Japan 01"}, "sing")
 	if len(got) != 1 || got[0] != "Singapore 01" {
 		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestSwitchAndVerify(t *testing.T) {
+	client := &fakeClash{group: clash.Group{Name: "AI", Now: "node-a", Options: []string{"node-a", "node-b"}}}
+	ok, now, err := SwitchAndVerify(context.Background(), client, "AI", "node-b")
+	if err != nil {
+		t.Fatalf("SwitchAndVerify: %v", err)
+	}
+	if !ok || now != "node-b" {
+		t.Fatalf("ok=%v now=%q", ok, now)
+	}
+}
+
+func TestCanOfferSwitchOnlyForSelector(t *testing.T) {
+	if !CanOfferSwitch(clash.Group{Type: "Selector"}) {
+		t.Fatalf("selector should allow switch")
+	}
+	if CanOfferSwitch(clash.Group{Type: "URLTest"}) {
+		t.Fatalf("urltest should not offer manual switch")
 	}
 }
 
