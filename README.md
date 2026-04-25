@@ -9,6 +9,14 @@ go build ./...
 go build -o clash-speedtest .
 ```
 
+Release binaries:
+
+```bash
+make release
+```
+
+The default `linux-amd64` release is built as PIE because stripped static `EXEC` binaries can segfault during startup in some Ubuntu WSL2 environments. Use `make linux-amd64-static` only for diagnostics.
+
 ## Commands
 
 Start the beginner-friendly interactive menu:
