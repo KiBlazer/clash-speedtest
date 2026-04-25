@@ -106,17 +106,22 @@ func TestSelectGroupCanCancelWithQ(t *testing.T) {
 	}
 }
 
-func TestWriteCurrentSelections(t *testing.T) {
+func TestSelectGroupDoesNotShowCurrentUsageSummary(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader("q\n"))
 	var stdout bytes.Buffer
-	writeCurrentSelections(&stdout, []clash.Group{
+	_, err := selectGroup(reader, &stdout, []clash.Group{
 		{Name: "Tuic", Now: "Canada", Options: []string{"Canada", "Turkey"}},
 		{Name: "ChatGPT", Now: "Tuic", Options: []string{"Tuic", "US"}},
 	})
+	if !errors.Is(err, errCanceled) {
+		t.Fatalf("err = %v", err)
+	}
 	out := stdout.String()
-	for _, want := range []string{"Current proxy group usage:", "Actual traffic depends on Clash rules.", "Tuic uses: Canada", "ChatGPT uses: Tuic -> Canada"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("out = %q, missing %q", out, want)
-		}
+	if strings.Contains(out, "Current proxy group usage") || strings.Contains(out, "Actual traffic depends on Clash rules") {
+		t.Fatalf("current usage summary should not be shown: %q", out)
+	}
+	if !strings.Contains(out, "Available proxy groups:") {
+		t.Fatalf("group list should still be shown: %q", out)
 	}
 }
 

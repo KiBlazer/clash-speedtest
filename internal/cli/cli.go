@@ -94,7 +94,6 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	writeCurrentSelections(stdout, groups)
 	groupName, err := selectGroup(input, stdout, groups)
 	if err != nil {
 		if errors.Is(err, errCanceled) {
@@ -405,47 +404,9 @@ func writeResults(stdout, stderr io.Writer, results []score.NodeResult, jsonOut 
 	return 0
 }
 
-func writeCurrentSelections(stdout io.Writer, groups []clash.Group) {
-	if len(groups) == 0 {
-		return
-	}
-	byName := map[string]clash.Group{}
-	for _, group := range groups {
-		byName[group.Name] = group
-	}
-	fmt.Fprintln(stdout, "Current proxy group usage:")
-	fmt.Fprintln(stdout, "  Actual traffic depends on Clash rules. For OpenAI/ChatGPT, check the ChatGPT-related group.")
-	fmt.Fprintln(stdout)
-	for _, group := range groups {
-		if strings.TrimSpace(group.Now) == "" {
-			continue
-		}
-		effective := resolveEffectiveNode(group.Now, byName)
-		if effective != group.Now {
-			fmt.Fprintf(stdout, "  %s uses: %s -> %s\n", group.Name, group.Now, effective)
-		} else {
-			fmt.Fprintf(stdout, "  %s uses: %s\n", group.Name, group.Now)
-		}
-	}
-	fmt.Fprintln(stdout)
-}
-
 func writePostResultsNote(stdout io.Writer) {
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "This tool only helps verify node quality. It leaves your Clash Verge selection unchanged after testing.")
-}
-
-func resolveEffectiveNode(name string, groups map[string]clash.Group) string {
-	seen := map[string]bool{}
-	current := name
-	for {
-		group, ok := groups[current]
-		if !ok || group.Now == "" || seen[current] {
-			return current
-		}
-		seen[current] = true
-		current = group.Now
-	}
 }
 
 func reviewNodes(stdin io.Reader, stdout io.Writer, groupName string, options []string, pageSize int) ([]string, string, bool, error) {
