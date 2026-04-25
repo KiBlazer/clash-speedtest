@@ -101,21 +101,6 @@ func FilterOptions(options []string, keyword string) []string {
 	return filtered
 }
 
-func CanOfferSwitch(group clash.Group) bool {
-	return strings.EqualFold(group.Type, "Selector")
-}
-
-func SwitchAndVerify(ctx context.Context, client Clash, groupName, nodeName string) (bool, string, error) {
-	if err := client.Select(ctx, groupName, nodeName); err != nil {
-		return false, "", err
-	}
-	group, err := client.Group(ctx, groupName)
-	if err != nil {
-		return false, "", err
-	}
-	return group.Now == nodeName, group.Now, nil
-}
-
 func targetsFromConfig(cfg config.Config) []measure.Target {
 	targets := make([]measure.Target, 0, len(cfg.Targets))
 	for _, target := range cfg.Targets {

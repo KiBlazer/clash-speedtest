@@ -147,32 +147,7 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 	if code := writeResults(stdout, stderr, results, false); code != 0 {
 		return code
 	}
-	if len(results) == 0 {
-		return 0
-	}
-	if !app.CanOfferSwitch(group) {
-		fmt.Fprintf(stdout, "\nManual switching is not offered for %s groups because Clash may manage them automatically.\n", group.Type)
-		return 0
-	}
-	ok, err = confirm(input, stdout, fmt.Sprintf("Switch %s to the recommended node %s?", groupName, results[0].NodeName))
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
-	}
-	if !ok {
-		return 0
-	}
-	verified, now, err := app.SwitchAndVerify(ctx, client, groupName, results[0].NodeName)
-	if err != nil {
-		fmt.Fprintf(stderr, "failed to switch %s to %s: %v\n", groupName, results[0].NodeName, err)
-		return 1
-	}
-	if !verified {
-		fmt.Fprintf(stderr, "switch was requested, but %s is currently %s\n", groupName, now)
-		return 1
-	}
-	fmt.Fprintf(stdout, "Switched %s to %s and verified through Clash Controller.\n", groupName, results[0].NodeName)
-	fmt.Fprintln(stdout, "If Clash Verge still shows a different node, it is likely displaying another top-level group or a rule-selected group.")
+	writePostResultsNote(stdout)
 	return 0
 }
 
@@ -449,6 +424,11 @@ func writeCurrentSelections(stdout io.Writer, groups []clash.Group) {
 		}
 	}
 	fmt.Fprintln(stdout)
+}
+
+func writePostResultsNote(stdout io.Writer) {
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, "This tool only helps verify node quality. It leaves your Clash Verge selection unchanged after testing.")
 }
 
 func resolveEffectiveNode(name string, groups map[string]clash.Group) string {

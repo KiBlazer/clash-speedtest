@@ -155,6 +155,18 @@ func TestReviewNodesCanCancel(t *testing.T) {
 	}
 }
 
+func TestWritePostResultsDoesNotOfferSwitching(t *testing.T) {
+	var stdout bytes.Buffer
+	writePostResultsNote(&stdout)
+	out := stdout.String()
+	if strings.Contains(out, "Switch") || strings.Contains(out, "switch") {
+		t.Fatalf("switching should not be offered: %q", out)
+	}
+	if !strings.Contains(out, "verify node quality") {
+		t.Fatalf("stdout = %q", out)
+	}
+}
+
 func TestRunTargetsList(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Run([]string{"targets", "list"}, strings.NewReader(""), &stdout, &stderr)

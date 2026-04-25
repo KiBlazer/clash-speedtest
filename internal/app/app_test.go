@@ -150,26 +150,6 @@ func TestFilterOptionsByKeyword(t *testing.T) {
 	}
 }
 
-func TestSwitchAndVerify(t *testing.T) {
-	client := &fakeClash{group: clash.Group{Name: "AI", Now: "node-a", Options: []string{"node-a", "node-b"}}}
-	ok, now, err := SwitchAndVerify(context.Background(), client, "AI", "node-b")
-	if err != nil {
-		t.Fatalf("SwitchAndVerify: %v", err)
-	}
-	if !ok || now != "node-b" {
-		t.Fatalf("ok=%v now=%q", ok, now)
-	}
-}
-
-func TestCanOfferSwitchOnlyForSelector(t *testing.T) {
-	if !CanOfferSwitch(clash.Group{Type: "Selector"}) {
-		t.Fatalf("selector should allow switch")
-	}
-	if CanOfferSwitch(clash.Group{Type: "URLTest"}) {
-		t.Fatalf("urltest should not offer manual switch")
-	}
-}
-
 func errString(err error) string {
 	if err == nil {
 		return ""

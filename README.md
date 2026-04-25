@@ -17,7 +17,7 @@ Start the beginner-friendly interactive menu:
 clash-speedtest
 ```
 
-The interactive menu detects Clash Verge, lets you choose a proxy group, reviews the group's nodes, tests the selected node set, shows the recommended node, and asks whether to switch to it. For large groups, use `n` and `p` to move between pages, `/keyword` to filter nodes, `c` to clear the filter, Enter to test the current filtered list, and `q` to cancel.
+The interactive menu detects Clash Verge, lets you choose a proxy group, reviews the group's nodes, tests the selected node set, and shows the recommended node. For large groups, use `n` and `p` to move between pages, `/keyword` to filter nodes, `c` to clear the filter, Enter to test the current filtered list, and `q` to cancel.
 
 Measure the currently selected Clash node:
 
@@ -133,4 +133,5 @@ proxy = "http://127.0.0.1:7897"
 
 - `current` does not switch nodes and does not require Controller access.
 - `group` switches nodes one at a time and attempts to restore the original node afterward.
+- The tool is for node quality verification. It does not apply the recommended node after testing.
 - A failed target or failed node is recorded in the result instead of aborting the whole group test.
