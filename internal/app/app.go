@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"clash-speedtest/internal/clash"
@@ -45,12 +46,23 @@ func GroupWithProgress(ctx context.Context, cfg config.Config, client Clash, mea
 	if err != nil {
 		return nil, nil, err
 	}
-	original := group.Now
-	results := make([]score.NodeResult, 0, len(group.Options))
+	return groupWithOptions(ctx, cfg, client, measurerFactory, groupName, group.Now, group.Options, cooldown, progress)
+}
+
+func GroupWithOptions(ctx context.Context, cfg config.Config, client Clash, measurerFactory func(node string) Measurer, groupName string, options []string, cooldown time.Duration, progress func(current, total int, node string)) ([]score.NodeResult, []string, error) {
+	group, err := client.Group(ctx, groupName)
+	if err != nil {
+		return nil, nil, err
+	}
+	return groupWithOptions(ctx, cfg, client, measurerFactory, groupName, group.Now, options, cooldown, progress)
+}
+
+func groupWithOptions(ctx context.Context, cfg config.Config, client Clash, measurerFactory func(node string) Measurer, groupName, original string, options []string, cooldown time.Duration, progress func(current, total int, node string)) ([]score.NodeResult, []string, error) {
+	results := make([]score.NodeResult, 0, len(options))
 	warnings := []string{}
-	for i, node := range group.Options {
+	for i, node := range options {
 		if progress != nil {
-			progress(i+1, len(group.Options), node)
+			progress(i+1, len(options), node)
 		}
 		if err := client.Select(ctx, groupName, node); err != nil {
 			results = append(results, score.Calculate(score.NodeResult{NodeName: node, Failures: []string{err.Error()}}, weightsFromConfig(cfg)))
@@ -73,6 +85,20 @@ func GroupWithProgress(ctx context.Context, cfg config.Config, client Clash, mea
 	}
 	score.Sort(results)
 	return results, warnings, nil
+}
+
+func FilterOptions(options []string, keyword string) []string {
+	keyword = strings.ToLower(strings.TrimSpace(keyword))
+	if keyword == "" {
+		return append([]string{}, options...)
+	}
+	filtered := []string{}
+	for _, option := range options {
+		if strings.Contains(strings.ToLower(option), keyword) {
+			filtered = append(filtered, option)
+		}
+	}
+	return filtered
 }
 
 func targetsFromConfig(cfg config.Config) []measure.Target {

@@ -121,6 +121,34 @@ func TestGroupWithProgressReportsEachNodeBeforeTesting(t *testing.T) {
 	}
 }
 
+func TestGroupWithOptionsTestsOnlyProvidedNodes(t *testing.T) {
+	client := &fakeClash{group: clash.Group{Name: "AI", Now: "node-a", Options: []string{"node-a", "新加坡-a", "日本-b"}}}
+	results, _, err := GroupWithOptions(context.Background(), config.Default(), client, func(node string) Measurer {
+		return fakeMeasurer{}
+	}, "AI", []string{"新加坡-a"}, 0, nil)
+	if err != nil {
+		t.Fatalf("GroupWithOptions: %v", err)
+	}
+	if len(results) != 1 || results[0].NodeName != "新加坡-a" {
+		t.Fatalf("results = %#v", results)
+	}
+	want := []string{"新加坡-a", "node-a"}
+	if strings.Join(client.selected, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("selected = %#v, want %#v", client.selected, want)
+	}
+}
+
+func TestFilterOptionsByKeyword(t *testing.T) {
+	got := FilterOptions([]string{"🇸🇬6新加坡", "🇯🇵7日本", "Singapore 01"}, "新加坡")
+	if len(got) != 1 || got[0] != "🇸🇬6新加坡" {
+		t.Fatalf("got %#v", got)
+	}
+	got = FilterOptions([]string{"Singapore 01", "Japan 01"}, "sing")
+	if len(got) != 1 || got[0] != "Singapore 01" {
+		t.Fatalf("got %#v", got)
+	}
+}
+
 func errString(err error) string {
 	if err == nil {
 		return ""

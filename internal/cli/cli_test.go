@@ -110,6 +110,38 @@ func TestWriteCurrentSelections(t *testing.T) {
 	}
 }
 
+func TestReviewNodesFiltersAndStartsFilteredList(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader("/新加坡\n\n"))
+	var stdout bytes.Buffer
+	nodes, ok, err := reviewNodes(reader, &stdout, "AnyTLS", []string{"日本", "新加坡-a", "新加坡-b"}, 2)
+	if err != nil {
+		t.Fatalf("reviewNodes: %v", err)
+	}
+	if !ok {
+		t.Fatalf("expected ok")
+	}
+	want := []string{"新加坡-a", "新加坡-b"}
+	if strings.Join(nodes, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("nodes = %#v, want %#v", nodes, want)
+	}
+	out := stdout.String()
+	if !strings.Contains(out, `matching "新加坡"`) {
+		t.Fatalf("stdout = %q", out)
+	}
+}
+
+func TestReviewNodesCanCancel(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader("q\n"))
+	var stdout bytes.Buffer
+	_, ok, err := reviewNodes(reader, &stdout, "AnyTLS", []string{"a"}, 10)
+	if err != nil {
+		t.Fatalf("reviewNodes: %v", err)
+	}
+	if ok {
+		t.Fatalf("expected cancel")
+	}
+}
+
 func TestRunTargetsList(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Run([]string{"targets", "list"}, strings.NewReader(""), &stdout, &stderr)

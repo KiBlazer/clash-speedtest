@@ -17,7 +17,7 @@ Start the beginner-friendly interactive menu:
 clash-speedtest
 ```
 
-The interactive menu detects Clash Verge, lets you choose a proxy group, tests the nodes, shows the recommended node, and asks whether to switch to it.
+The interactive menu detects Clash Verge, lets you choose a proxy group, reviews the group's nodes, tests the selected node set, shows the recommended node, and asks whether to switch to it. For large groups, use `n` and `p` to move between pages, `/keyword` to filter nodes, `c` to clear the filter, Enter to test the current filtered list, and `q` to cancel.
 
 Measure the currently selected Clash node:
 
@@ -41,6 +41,12 @@ Test a group by name:
 
 ```bash
 clash-speedtest group "Proxy"
+```
+
+Only test nodes whose names contain a keyword:
+
+```bash
+clash-speedtest group AnyTLS --include 新加坡
 ```
 
 Choose a group interactively:

@@ -26,6 +26,7 @@ type options struct {
 	controller     string
 	secret         string
 	proxy          string
+	include        string
 	timeout        time.Duration
 	json           bool
 	nonInteractive bool
@@ -101,7 +102,16 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	ok, err := confirm(input, stdout, fmt.Sprintf("About to test %s, %d nodes.\nThe tool will temporarily switch this Clash group and restore the original node afterward.\n\nContinue?", group.Name, len(group.Options)))
+	options, ok, err := reviewNodes(input, stdout, group.Name, group.Options, 10)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	if !ok {
+		fmt.Fprintln(stdout, "Canceled.")
+		return 0
+	}
+	ok, err = confirm(input, stdout, fmt.Sprintf("About to test %s, %d nodes.\nThe tool will temporarily switch this Clash group and restore the original node afterward.\n\nContinue?", group.Name, len(options)))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -114,9 +124,9 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 	progress := func(current, total int, node string) {
 		fmt.Fprintf(stdout, "[%d/%d] Testing %s\n", current, total, node)
 	}
-	results, warnings, err := app.GroupWithProgress(ctx, cfg, client, func(string) app.Measurer {
+	results, warnings, err := app.GroupWithOptions(ctx, cfg, client, func(string) app.Measurer {
 		return app.DefaultMeasurer(cfg.Clash.Proxy)
-	}, groupName, 800*time.Millisecond, progress)
+	}, groupName, options, 800*time.Millisecond, progress)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -243,9 +253,19 @@ func runGroup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 			return 2
 		}
 	}
-	results, warnings, err := app.GroupWithProgress(ctx, cfg, client, func(string) app.Measurer {
+	group, err := client.Group(ctx, groupName)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	options := app.FilterOptions(group.Options, opts.include)
+	if len(options) == 0 {
+		fmt.Fprintf(stderr, "no nodes in %s match %q\n", groupName, opts.include)
+		return 1
+	}
+	results, warnings, err := app.GroupWithOptions(ctx, cfg, client, func(string) app.Measurer {
 		return app.DefaultMeasurer(cfg.Clash.Proxy)
-	}, groupName, 800*time.Millisecond, func(current, total int, node string) {
+	}, groupName, options, 800*time.Millisecond, func(current, total int, node string) {
 		fmt.Fprintf(stdout, "[%d/%d] Testing %s\n", current, total, node)
 	})
 	if err != nil {
@@ -264,6 +284,7 @@ func reorderGroupArgs(args []string) []string {
 		"--controller": true,
 		"--secret":     true,
 		"--proxy":      true,
+		"--include":    true,
 		"--timeout":    true,
 	}
 	boolFlags := map[string]bool{
@@ -347,6 +368,7 @@ func parseFlags(name string, args []string, stderr io.Writer) (options, []string
 	fs.StringVar(&opts.controller, "controller", "", "Clash controller URL")
 	fs.StringVar(&opts.secret, "secret", "", "Clash controller secret")
 	fs.StringVar(&opts.proxy, "proxy", "", "local proxy URL")
+	fs.StringVar(&opts.include, "include", "", "only test nodes containing keyword")
 	fs.DurationVar(&opts.timeout, "timeout", 0, "command timeout")
 	fs.BoolVar(&opts.json, "json", false, "write JSON output")
 	fs.BoolVar(&opts.nonInteractive, "non-interactive", false, "disable prompts")
@@ -398,6 +420,80 @@ func writeCurrentSelections(stdout io.Writer, groups []clash.Group) {
 			continue
 		}
 		fmt.Fprintf(stdout, "  %s: %s\n", group.Name, group.Now)
+	}
+	fmt.Fprintln(stdout)
+}
+
+func reviewNodes(stdin io.Reader, stdout io.Writer, groupName string, options []string, pageSize int) ([]string, bool, error) {
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+	filtered := append([]string{}, options...)
+	filter := ""
+	page := 0
+	reader := bufio.NewReader(stdin)
+	for {
+		writeNodePage(stdout, groupName, options, filtered, filter, page, pageSize)
+		fmt.Fprint(stdout, "Node command [n/p, /keyword, c, enter to test, q]: ")
+		line, err := reader.ReadString('\n')
+		if err != nil && strings.TrimSpace(line) == "" {
+			return nil, false, err
+		}
+		cmd := strings.TrimSpace(line)
+		switch {
+		case cmd == "":
+			return append([]string{}, filtered...), true, nil
+		case cmd == "q":
+			return nil, false, nil
+		case cmd == "n":
+			if (page+1)*pageSize < len(filtered) {
+				page++
+			}
+		case cmd == "p":
+			if page > 0 {
+				page--
+			}
+		case cmd == "c":
+			filter = ""
+			filtered = append([]string{}, options...)
+			page = 0
+		case strings.HasPrefix(cmd, "/"):
+			keyword := strings.TrimSpace(strings.TrimPrefix(cmd, "/"))
+			next := app.FilterOptions(options, keyword)
+			if len(next) == 0 {
+				fmt.Fprintf(stdout, "No nodes match %q; keeping current list.\n\n", keyword)
+				continue
+			}
+			filter = keyword
+			filtered = next
+			page = 0
+		default:
+			fmt.Fprintln(stdout, "Unknown command.")
+		}
+	}
+}
+
+func writeNodePage(stdout io.Writer, groupName string, all []string, filtered []string, filter string, page int, pageSize int) {
+	totalPages := (len(filtered) + pageSize - 1) / pageSize
+	if totalPages == 0 {
+		totalPages = 1
+	}
+	if page >= totalPages {
+		page = totalPages - 1
+	}
+	if filter == "" {
+		fmt.Fprintf(stdout, "\nNodes in %s (%d total)\n", groupName, len(all))
+	} else {
+		fmt.Fprintf(stdout, "\nNodes in %s matching %q (%d/%d total)\n", groupName, filter, len(filtered), len(all))
+	}
+	fmt.Fprintf(stdout, "Page %d/%d\n\n", page+1, totalPages)
+	start := page * pageSize
+	end := start + pageSize
+	if end > len(filtered) {
+		end = len(filtered)
+	}
+	for i := start; i < end; i++ {
+		fmt.Fprintf(stdout, "  %d. %s\n", i+1, filtered[i])
 	}
 	fmt.Fprintln(stdout)
 }
