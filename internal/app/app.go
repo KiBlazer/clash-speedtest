@@ -37,6 +37,10 @@ func Groups(ctx context.Context, client Clash) ([]clash.Group, error) {
 }
 
 func Group(ctx context.Context, cfg config.Config, client Clash, measurerFactory func(node string) Measurer, groupName string, cooldown time.Duration) ([]score.NodeResult, []string, error) {
+	return GroupWithProgress(ctx, cfg, client, measurerFactory, groupName, cooldown, nil)
+}
+
+func GroupWithProgress(ctx context.Context, cfg config.Config, client Clash, measurerFactory func(node string) Measurer, groupName string, cooldown time.Duration, progress func(current, total int, node string)) ([]score.NodeResult, []string, error) {
 	group, err := client.Group(ctx, groupName)
 	if err != nil {
 		return nil, nil, err
@@ -44,7 +48,10 @@ func Group(ctx context.Context, cfg config.Config, client Clash, measurerFactory
 	original := group.Now
 	results := make([]score.NodeResult, 0, len(group.Options))
 	warnings := []string{}
-	for _, node := range group.Options {
+	for i, node := range group.Options {
+		if progress != nil {
+			progress(i+1, len(group.Options), node)
+		}
 		if err := client.Select(ctx, groupName, node); err != nil {
 			results = append(results, score.Calculate(score.NodeResult{NodeName: node, Failures: []string{err.Error()}}, weightsFromConfig(cfg)))
 			continue

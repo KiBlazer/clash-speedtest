@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,6 +101,23 @@ func TestGroupContinuesAfterMeasurementFailureAndWarnsOnRestore(t *testing.T) {
 	}
 	if len(warnings) == 0 {
 		t.Fatalf("expected restore warning")
+	}
+}
+
+func TestGroupWithProgressReportsEachNodeBeforeTesting(t *testing.T) {
+	client := &fakeClash{group: clash.Group{Name: "AI", Now: "node-a", Options: []string{"node-a", "node-b"}}}
+	var progress []string
+	_, _, err := GroupWithProgress(context.Background(), config.Default(), client, func(node string) Measurer {
+		return fakeMeasurer{}
+	}, "AI", 0, func(current, total int, node string) {
+		progress = append(progress, fmt.Sprintf("%d/%d %s", current, total, node))
+	})
+	if err != nil {
+		t.Fatalf("GroupWithProgress: %v", err)
+	}
+	want := []string{"1/2 node-a", "2/2 node-b"}
+	if strings.Join(progress, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("progress = %#v, want %#v", progress, want)
 	}
 }
 

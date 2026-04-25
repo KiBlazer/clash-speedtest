@@ -110,9 +110,12 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 		return 0
 	}
 
-	results, warnings, err := app.Group(ctx, cfg, client, func(string) app.Measurer {
+	progress := func(current, total int, node string) {
+		fmt.Fprintf(stdout, "[%d/%d] Testing %s\n", current, total, node)
+	}
+	results, warnings, err := app.GroupWithProgress(ctx, cfg, client, func(string) app.Measurer {
 		return app.DefaultMeasurer(cfg.Clash.Proxy)
-	}, groupName, 800*time.Millisecond)
+	}, groupName, 800*time.Millisecond, progress)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -239,9 +242,11 @@ func runGroup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 			return 2
 		}
 	}
-	results, warnings, err := app.Group(ctx, cfg, client, func(string) app.Measurer {
+	results, warnings, err := app.GroupWithProgress(ctx, cfg, client, func(string) app.Measurer {
 		return app.DefaultMeasurer(cfg.Clash.Proxy)
-	}, groupName, 800*time.Millisecond)
+	}, groupName, 800*time.Millisecond, func(current, total int, node string) {
+		fmt.Fprintf(stdout, "[%d/%d] Testing %s\n", current, total, node)
+	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
