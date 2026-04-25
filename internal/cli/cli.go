@@ -90,6 +90,7 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	writeCurrentSelections(stdout, groups)
 	groupName, err := selectGroup(input, stdout, groups)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -384,6 +385,21 @@ func writeResults(stdout, stderr io.Writer, results []score.NodeResult, jsonOut 
 		return 1
 	}
 	return 0
+}
+
+func writeCurrentSelections(stdout io.Writer, groups []clash.Group) {
+	if len(groups) == 0 {
+		return
+	}
+	fmt.Fprintln(stdout, "Current selections:")
+	fmt.Fprintln(stdout)
+	for _, group := range groups {
+		if strings.TrimSpace(group.Now) == "" {
+			continue
+		}
+		fmt.Fprintf(stdout, "  %s: %s\n", group.Name, group.Now)
+	}
+	fmt.Fprintln(stdout)
 }
 
 func selectGroup(stdin io.Reader, stdout io.Writer, groups []clash.Group) (string, error) {

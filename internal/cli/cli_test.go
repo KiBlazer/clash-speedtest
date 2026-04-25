@@ -96,6 +96,20 @@ func TestSelectThenConfirmCanShareBufferedInput(t *testing.T) {
 	}
 }
 
+func TestWriteCurrentSelections(t *testing.T) {
+	var stdout bytes.Buffer
+	writeCurrentSelections(&stdout, []clash.Group{
+		{Name: "Tuic", Now: "Canada", Options: []string{"Canada", "Turkey"}},
+		{Name: "ChatGPT", Now: "Japan", Options: []string{"Japan", "US"}},
+	})
+	out := stdout.String()
+	for _, want := range []string{"Current selections:", "Tuic", "Canada", "ChatGPT", "Japan"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("out = %q, missing %q", out, want)
+		}
+	}
+}
+
 func TestRunTargetsList(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Run([]string{"targets", "list"}, strings.NewReader(""), &stdout, &stderr)
