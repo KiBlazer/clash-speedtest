@@ -140,9 +140,6 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 	for _, warning := range warnings {
 		fmt.Fprintln(stderr, "warning:", warning)
 	}
-	if len(results) > 0 {
-		fmt.Fprintf(stdout, "\nRecommended node: %s\n\n", results[0].NodeName)
-	}
 	if code := writeResults(stdout, stderr, results, false); code != 0 {
 		return code
 	}
