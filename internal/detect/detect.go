@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -51,7 +52,24 @@ func Proxy(ctx context.Context, candidates []string, targetURL string) (string, 
 					return candidate, nil
 				}
 			}
+			if tcpReachable(ctx, proxyURL.Host) {
+				return candidate, nil
+			}
 		}
 	}
 	return "", fmt.Errorf("no working Clash proxy found")
+}
+
+func tcpReachable(ctx context.Context, address string) bool {
+	if address == "" {
+		return false
+	}
+	dialCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	conn, err := (&net.Dialer{}).DialContext(dialCtx, "tcp", address)
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
 }

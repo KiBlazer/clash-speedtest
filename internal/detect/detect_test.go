@@ -79,3 +79,26 @@ func TestProxyChoosesFirstWorkingCandidate(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, goodProxy.URL)
 	}
 }
+
+func TestProxyFallsBackToOpenLocalPort(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	defer listener.Close()
+	go func() {
+		conn, err := listener.Accept()
+		if err == nil {
+			conn.Close()
+		}
+	}()
+
+	candidate := "http://" + listener.Addr().String()
+	got, err := Proxy(context.Background(), []string{candidate}, "http://127.0.0.1:1/unreachable")
+	if err != nil {
+		t.Fatalf("Proxy: %v", err)
+	}
+	if got != candidate {
+		t.Fatalf("got %q, want %q", got, candidate)
+	}
+}

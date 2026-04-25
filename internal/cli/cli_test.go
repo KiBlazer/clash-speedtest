@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -96,6 +97,15 @@ func TestSelectThenConfirmCanShareBufferedInput(t *testing.T) {
 	}
 }
 
+func TestSelectGroupCanCancelWithQ(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader("q\n"))
+	var stdout bytes.Buffer
+	_, err := selectGroup(reader, &stdout, []clash.Group{{Name: "Tuic", Now: "a", Options: []string{"a"}}})
+	if !errors.Is(err, errCanceled) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestWriteCurrentSelections(t *testing.T) {
 	var stdout bytes.Buffer
 	writeCurrentSelections(&stdout, []clash.Group{
@@ -103,7 +113,7 @@ func TestWriteCurrentSelections(t *testing.T) {
 		{Name: "ChatGPT", Now: "Tuic", Options: []string{"Tuic", "US"}},
 	})
 	out := stdout.String()
-	for _, want := range []string{"Current group selections:", "Tuic: Canada", "ChatGPT: Tuic -> Canada"} {
+	for _, want := range []string{"Current proxy group usage:", "Actual traffic depends on Clash rules.", "Tuic uses: Canada", "ChatGPT uses: Tuic -> Canada"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("out = %q, missing %q", out, want)
 		}

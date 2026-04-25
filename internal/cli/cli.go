@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -20,6 +21,8 @@ import (
 
 	"golang.org/x/term"
 )
+
+var errCanceled = errors.New("canceled")
 
 type options struct {
 	configPath     string
@@ -94,6 +97,10 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 	writeCurrentSelections(stdout, groups)
 	groupName, err := selectGroup(input, stdout, groups)
 	if err != nil {
+		if errors.Is(err, errCanceled) {
+			fmt.Fprintln(stdout, "Canceled.")
+			return 0
+		}
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
@@ -417,8 +424,8 @@ func writeCurrentSelections(stdout io.Writer, groups []clash.Group) {
 	for _, group := range groups {
 		byName[group.Name] = group
 	}
-	fmt.Fprintln(stdout, "Current group selections:")
-	fmt.Fprintln(stdout, "  group: selected value -> effective node")
+	fmt.Fprintln(stdout, "Current proxy group usage:")
+	fmt.Fprintln(stdout, "  Actual traffic depends on Clash rules. For OpenAI/ChatGPT, check the ChatGPT-related group.")
 	fmt.Fprintln(stdout)
 	for _, group := range groups {
 		if strings.TrimSpace(group.Now) == "" {
@@ -426,9 +433,9 @@ func writeCurrentSelections(stdout io.Writer, groups []clash.Group) {
 		}
 		effective := resolveEffectiveNode(group.Now, byName)
 		if effective != group.Now {
-			fmt.Fprintf(stdout, "  %s: %s -> %s\n", group.Name, group.Now, effective)
+			fmt.Fprintf(stdout, "  %s uses: %s -> %s\n", group.Name, group.Now, effective)
 		} else {
-			fmt.Fprintf(stdout, "  %s: %s\n", group.Name, group.Now)
+			fmt.Fprintf(stdout, "  %s uses: %s\n", group.Name, group.Now)
 		}
 	}
 	fmt.Fprintln(stdout)
@@ -549,12 +556,16 @@ func selectGroup(stdin io.Reader, stdout io.Writer, groups []clash.Group) (strin
 	for i, group := range groups {
 		fmt.Fprintf(stdout, "  %d. %s\t%d nodes, current: %s\n", i+1, group.Name, len(group.Options), group.Now)
 	}
-	fmt.Fprintf(stdout, "\nSelect group [1-%d]: ", len(groups))
+	fmt.Fprintf(stdout, "\nSelect group [1-%d], or q to cancel: ", len(groups))
 	line, err := bufio.NewReader(stdin).ReadString('\n')
 	if err != nil && strings.TrimSpace(line) == "" {
 		return "", err
 	}
-	choice, err := strconv.Atoi(strings.TrimSpace(line))
+	input := strings.TrimSpace(line)
+	if strings.EqualFold(input, "q") {
+		return "", errCanceled
+	}
+	choice, err := strconv.Atoi(input)
 	if err != nil || choice < 1 || choice > len(groups) {
 		return "", fmt.Errorf("invalid group selection")
 	}
