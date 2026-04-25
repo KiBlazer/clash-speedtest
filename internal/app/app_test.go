@@ -148,6 +148,11 @@ func TestFilterOptionsByKeyword(t *testing.T) {
 	if len(got) != 1 || got[0] != "Singapore 01" {
 		t.Fatalf("got %#v", got)
 	}
+	got = FilterOptions([]string{"🇸🇬6新加坡", "🇯🇵7日本", "🇺🇸11美国", "🇰🇷8韩国"}, "新加坡, 美国 日本")
+	want := []string{"🇸🇬6新加坡", "🇯🇵7日本", "🇺🇸11美国"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got %#v, want %#v", got, want)
+	}
 }
 
 func errString(err error) string {

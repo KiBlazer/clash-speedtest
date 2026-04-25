@@ -88,17 +88,39 @@ func groupWithOptions(ctx context.Context, cfg config.Config, client Clash, meas
 }
 
 func FilterOptions(options []string, keyword string) []string {
-	keyword = strings.ToLower(strings.TrimSpace(keyword))
-	if keyword == "" {
+	keywords := ParseKeywords(keyword)
+	if len(keywords) == 0 {
 		return append([]string{}, options...)
 	}
 	filtered := []string{}
 	for _, option := range options {
-		if strings.Contains(strings.ToLower(option), keyword) {
-			filtered = append(filtered, option)
+		lowerOption := strings.ToLower(option)
+		for _, keyword := range keywords {
+			if strings.Contains(lowerOption, keyword) {
+				filtered = append(filtered, option)
+				break
+			}
 		}
 	}
 	return filtered
+}
+
+func ParseKeywords(input string) []string {
+	input = strings.ReplaceAll(input, "，", ",")
+	fields := strings.FieldsFunc(input, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	})
+	keywords := []string{}
+	seen := map[string]bool{}
+	for _, field := range fields {
+		keyword := strings.ToLower(strings.TrimSpace(field))
+		if keyword == "" || seen[keyword] {
+			continue
+		}
+		seen[keyword] = true
+		keywords = append(keywords, keyword)
+	}
+	return keywords
 }
 
 func targetsFromConfig(cfg config.Config) []measure.Target {

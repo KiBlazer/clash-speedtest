@@ -121,24 +121,27 @@ func TestWriteCurrentSelections(t *testing.T) {
 }
 
 func TestReviewNodesFiltersAndStartsFilteredList(t *testing.T) {
-	reader := bufio.NewReader(strings.NewReader("/新加坡\n\n"))
+	reader := bufio.NewReader(strings.NewReader("/新加坡 美国\n\n"))
 	var stdout bytes.Buffer
-	nodes, ok, err := reviewNodes(reader, &stdout, "AnyTLS", []string{"日本", "新加坡-a", "新加坡-b"}, 2)
+	nodes, filter, ok, err := reviewNodes(reader, &stdout, "AnyTLS", []string{"日本", "新加坡-a", "美国-b"}, 2)
 	if err != nil {
 		t.Fatalf("reviewNodes: %v", err)
 	}
 	if !ok {
 		t.Fatalf("expected ok")
 	}
-	want := []string{"新加坡-a", "新加坡-b"}
+	if filter != "新加坡 美国" {
+		t.Fatalf("filter = %q", filter)
+	}
+	want := []string{"新加坡-a", "美国-b"}
 	if strings.Join(nodes, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("nodes = %#v, want %#v", nodes, want)
 	}
 	out := stdout.String()
-	if !strings.Contains(out, `matching "新加坡"`) {
+	if !strings.Contains(out, `Filter: 新加坡 OR 美国`) {
 		t.Fatalf("stdout = %q", out)
 	}
-	if !strings.Contains(out, "What do you want to do?") || !strings.Contains(out, "[Enter] Start testing these 2 matched nodes") {
+	if !strings.Contains(out, "Step 2/3: Choose nodes to test") || !strings.Contains(out, "Enter       Start testing selected nodes") {
 		t.Fatalf("stdout = %q", out)
 	}
 }
@@ -146,7 +149,7 @@ func TestReviewNodesFiltersAndStartsFilteredList(t *testing.T) {
 func TestReviewNodesCanCancel(t *testing.T) {
 	reader := bufio.NewReader(strings.NewReader("q\n"))
 	var stdout bytes.Buffer
-	_, ok, err := reviewNodes(reader, &stdout, "AnyTLS", []string{"a"}, 10)
+	_, _, ok, err := reviewNodes(reader, &stdout, "AnyTLS", []string{"a"}, 10)
 	if err != nil {
 		t.Fatalf("reviewNodes: %v", err)
 	}
@@ -164,6 +167,18 @@ func TestWritePostResultsDoesNotOfferSwitching(t *testing.T) {
 	}
 	if !strings.Contains(out, "verify node quality") {
 		t.Fatalf("stdout = %q", out)
+	}
+}
+
+func TestTestConfirmationPromptShowsStepThree(t *testing.T) {
+	got := testConfirmationPrompt("AnyTLS", 3, "新加坡 美国")
+	for _, want := range []string{"Step 3/3: Start test", "Group: AnyTLS", "Selected nodes: 3", "Filter: 新加坡 OR 美国", "Start test?"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("prompt = %q, missing %q", got, want)
+		}
+	}
+	if strings.Contains(got, "Switch") || strings.Contains(got, "switch") {
+		t.Fatalf("prompt should describe testing, not switching: %q", got)
 	}
 }
 

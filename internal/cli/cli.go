@@ -109,7 +109,7 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	options, ok, err := reviewNodes(input, stdout, group.Name, group.Options, 10)
+	options, filter, ok, err := reviewNodes(input, stdout, group.Name, group.Options, 10)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -118,7 +118,7 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 		fmt.Fprintln(stdout, "Canceled.")
 		return 0
 	}
-	ok, err = confirm(input, stdout, fmt.Sprintf("About to test %s, %d nodes.\nThe tool will temporarily switch this Clash group and restore the original node afterward.\n\nContinue?", group.Name, len(options)))
+	ok, err = confirm(input, stdout, testConfirmationPrompt(group.Name, len(options), filter))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -255,10 +255,14 @@ func runGroup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		fmt.Fprintf(stderr, "no nodes in %s match %q\n", groupName, opts.include)
 		return 1
 	}
+	progressWriter := stdout
+	if opts.json {
+		progressWriter = stderr
+	}
 	results, warnings, err := app.GroupWithOptions(ctx, cfg, client, func(string) app.Measurer {
 		return app.DefaultMeasurer(cfg.Clash.Proxy)
 	}, groupName, options, 800*time.Millisecond, func(current, total int, node string) {
-		fmt.Fprintf(stdout, "[%d/%d] Testing %s\n", current, total, node)
+		fmt.Fprintf(progressWriter, "[%d/%d] Testing %s\n", current, total, node)
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -444,7 +448,7 @@ func resolveEffectiveNode(name string, groups map[string]clash.Group) string {
 	}
 }
 
-func reviewNodes(stdin io.Reader, stdout io.Writer, groupName string, options []string, pageSize int) ([]string, bool, error) {
+func reviewNodes(stdin io.Reader, stdout io.Writer, groupName string, options []string, pageSize int) ([]string, string, bool, error) {
 	if pageSize <= 0 {
 		pageSize = 10
 	}
@@ -457,14 +461,14 @@ func reviewNodes(stdin io.Reader, stdout io.Writer, groupName string, options []
 		writeNodeCommands(stdout, len(filtered), filter)
 		line, err := reader.ReadString('\n')
 		if err != nil && strings.TrimSpace(line) == "" {
-			return nil, false, err
+			return nil, "", false, err
 		}
 		cmd := strings.TrimSpace(line)
 		switch {
 		case cmd == "":
-			return append([]string{}, filtered...), true, nil
+			return append([]string{}, filtered...), filter, true, nil
 		case cmd == "q":
-			return nil, false, nil
+			return nil, "", false, nil
 		case cmd == "n":
 			if (page+1)*pageSize < len(filtered) {
 				page++
@@ -473,7 +477,7 @@ func reviewNodes(stdin io.Reader, stdout io.Writer, groupName string, options []
 			if page > 0 {
 				page--
 			}
-		case cmd == "c":
+		case cmd == "c", cmd == "clear", cmd == "all":
 			filter = ""
 			filtered = append([]string{}, options...)
 			page = 0
@@ -501,10 +505,14 @@ func writeNodePage(stdout io.Writer, groupName string, all []string, filtered []
 	if page >= totalPages {
 		page = totalPages - 1
 	}
+	fmt.Fprintln(stdout, "\nStep 2/3: Choose nodes to test")
+	fmt.Fprintln(stdout)
+	fmt.Fprintf(stdout, "Group: %s\n", groupName)
+	fmt.Fprintf(stdout, "Nodes: %d total, %d selected\n", len(all), len(filtered))
 	if filter == "" {
-		fmt.Fprintf(stdout, "\nNodes in %s (%d total)\n", groupName, len(all))
+		fmt.Fprintln(stdout, "Filter: none")
 	} else {
-		fmt.Fprintf(stdout, "\nNodes in %s matching %q (%d/%d total)\n", groupName, filter, len(filtered), len(all))
+		fmt.Fprintf(stdout, "Filter: %s\n", filterLabel(filter))
 	}
 	fmt.Fprintf(stdout, "Page %d/%d\n\n", page+1, totalPages)
 	start := page * pageSize
@@ -519,22 +527,42 @@ func writeNodePage(stdout io.Writer, groupName string, all []string, filtered []
 }
 
 func writeNodeCommands(stdout io.Writer, count int, filter string) {
-	label := fmt.Sprintf("%d nodes", count)
-	if filter != "" {
-		label = fmt.Sprintf("%d matched nodes", count)
-	}
-	fmt.Fprintln(stdout, "What do you want to do?")
-	fmt.Fprintf(stdout, "  [Enter] Start testing these %s\n", label)
-	if filter == "" {
-		fmt.Fprintln(stdout, "  /keyword Filter nodes by keyword, for example /新加坡")
-	} else {
-		fmt.Fprintln(stdout, "  /keyword Change filter")
-		fmt.Fprintln(stdout, "  c        Clear filter")
-	}
-	fmt.Fprintln(stdout, "  n        Next page")
-	fmt.Fprintln(stdout, "  p        Previous page")
-	fmt.Fprintln(stdout, "  q        Cancel and go back")
+	fmt.Fprintln(stdout, "Commands:")
+	fmt.Fprintln(stdout, "  Enter       Start testing selected nodes")
+	fmt.Fprintln(stdout, "  /keywords   Filter, e.g. /新加坡 美国 日本")
+	fmt.Fprintln(stdout, "  all         Select all nodes")
+	fmt.Fprintln(stdout, "  clear       Clear filter")
+	fmt.Fprintln(stdout, "  n           Next page")
+	fmt.Fprintln(stdout, "  p           Previous page")
+	fmt.Fprintln(stdout, "  q           Cancel")
 	fmt.Fprint(stdout, "\nYour choice: ")
+}
+
+func filterLabel(filter string) string {
+	keywords := app.ParseKeywords(filter)
+	if len(keywords) == 0 {
+		return "none"
+	}
+	return strings.Join(keywords, " OR ")
+}
+
+func testConfirmationPrompt(groupName string, selectedCount int, filter string) string {
+	var b strings.Builder
+	fmt.Fprintln(&b, "Step 3/3: Start test")
+	fmt.Fprintln(&b)
+	fmt.Fprintf(&b, "Group: %s\n", groupName)
+	fmt.Fprintf(&b, "Selected nodes: %d\n", selectedCount)
+	if strings.TrimSpace(filter) == "" {
+		fmt.Fprintln(&b, "Filter: none")
+	} else {
+		fmt.Fprintf(&b, "Filter: %s\n", filterLabel(filter))
+	}
+	fmt.Fprintln(&b)
+	fmt.Fprintln(&b, "Testing probes selected nodes one by one through Clash.")
+	fmt.Fprintln(&b, "Original group selection is restored after testing.")
+	fmt.Fprintln(&b)
+	fmt.Fprint(&b, "Start test?")
+	return b.String()
 }
 
 func selectGroup(stdin io.Reader, stdout io.Writer, groups []clash.Group) (string, error) {
