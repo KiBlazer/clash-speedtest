@@ -143,7 +143,7 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 	if len(results) == 0 {
 		return 0
 	}
-	ok, err = confirm(input, stdout, fmt.Sprintf("Switch %s to %s?", groupName, results[0].NodeName))
+	ok, err = confirm(input, stdout, fmt.Sprintf("Switch %s to the recommended node %s?", groupName, results[0].NodeName))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -413,15 +413,38 @@ func writeCurrentSelections(stdout io.Writer, groups []clash.Group) {
 	if len(groups) == 0 {
 		return
 	}
-	fmt.Fprintln(stdout, "Current selections:")
+	byName := map[string]clash.Group{}
+	for _, group := range groups {
+		byName[group.Name] = group
+	}
+	fmt.Fprintln(stdout, "Current group selections:")
+	fmt.Fprintln(stdout, "  group: selected value -> effective node")
 	fmt.Fprintln(stdout)
 	for _, group := range groups {
 		if strings.TrimSpace(group.Now) == "" {
 			continue
 		}
-		fmt.Fprintf(stdout, "  %s: %s\n", group.Name, group.Now)
+		effective := resolveEffectiveNode(group.Now, byName)
+		if effective != group.Now {
+			fmt.Fprintf(stdout, "  %s: %s -> %s\n", group.Name, group.Now, effective)
+		} else {
+			fmt.Fprintf(stdout, "  %s: %s\n", group.Name, group.Now)
+		}
 	}
 	fmt.Fprintln(stdout)
+}
+
+func resolveEffectiveNode(name string, groups map[string]clash.Group) string {
+	seen := map[string]bool{}
+	current := name
+	for {
+		group, ok := groups[current]
+		if !ok || group.Now == "" || seen[current] {
+			return current
+		}
+		seen[current] = true
+		current = group.Now
+	}
 }
 
 func reviewNodes(stdin io.Reader, stdout io.Writer, groupName string, options []string, pageSize int) ([]string, bool, error) {
@@ -434,7 +457,7 @@ func reviewNodes(stdin io.Reader, stdout io.Writer, groupName string, options []
 	reader := bufio.NewReader(stdin)
 	for {
 		writeNodePage(stdout, groupName, options, filtered, filter, page, pageSize)
-		fmt.Fprint(stdout, "Node command [n/p, /keyword, c, enter to test, q]: ")
+		writeNodeCommands(stdout, len(filtered), filter)
 		line, err := reader.ReadString('\n')
 		if err != nil && strings.TrimSpace(line) == "" {
 			return nil, false, err
@@ -496,6 +519,25 @@ func writeNodePage(stdout io.Writer, groupName string, all []string, filtered []
 		fmt.Fprintf(stdout, "  %d. %s\n", i+1, filtered[i])
 	}
 	fmt.Fprintln(stdout)
+}
+
+func writeNodeCommands(stdout io.Writer, count int, filter string) {
+	label := fmt.Sprintf("%d nodes", count)
+	if filter != "" {
+		label = fmt.Sprintf("%d matched nodes", count)
+	}
+	fmt.Fprintln(stdout, "What do you want to do?")
+	fmt.Fprintf(stdout, "  [Enter] Start testing these %s\n", label)
+	if filter == "" {
+		fmt.Fprintln(stdout, "  /keyword Filter nodes by keyword, for example /新加坡")
+	} else {
+		fmt.Fprintln(stdout, "  /keyword Change filter")
+		fmt.Fprintln(stdout, "  c        Clear filter")
+	}
+	fmt.Fprintln(stdout, "  n        Next page")
+	fmt.Fprintln(stdout, "  p        Previous page")
+	fmt.Fprintln(stdout, "  q        Cancel and go back")
+	fmt.Fprint(stdout, "\nYour choice: ")
 }
 
 func selectGroup(stdin io.Reader, stdout io.Writer, groups []clash.Group) (string, error) {

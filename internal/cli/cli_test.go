@@ -100,10 +100,10 @@ func TestWriteCurrentSelections(t *testing.T) {
 	var stdout bytes.Buffer
 	writeCurrentSelections(&stdout, []clash.Group{
 		{Name: "Tuic", Now: "Canada", Options: []string{"Canada", "Turkey"}},
-		{Name: "ChatGPT", Now: "Japan", Options: []string{"Japan", "US"}},
+		{Name: "ChatGPT", Now: "Tuic", Options: []string{"Tuic", "US"}},
 	})
 	out := stdout.String()
-	for _, want := range []string{"Current selections:", "Tuic", "Canada", "ChatGPT", "Japan"} {
+	for _, want := range []string{"Current group selections:", "Tuic: Canada", "ChatGPT: Tuic -> Canada"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("out = %q, missing %q", out, want)
 		}
@@ -126,6 +126,9 @@ func TestReviewNodesFiltersAndStartsFilteredList(t *testing.T) {
 	}
 	out := stdout.String()
 	if !strings.Contains(out, `matching "新加坡"`) {
+		t.Fatalf("stdout = %q", out)
+	}
+	if !strings.Contains(out, "What do you want to do?") || !strings.Contains(out, "[Enter] Start testing these 2 matched nodes") {
 		t.Fatalf("stdout = %q", out)
 	}
 }
