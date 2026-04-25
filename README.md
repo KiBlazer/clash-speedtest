@@ -15,6 +15,14 @@ Release binaries:
 make release
 ```
 
+This creates:
+
+```text
+bin/clash-speedtest-linux-amd64
+bin/clash-speedtest-linux-arm64
+bin/clash-speedtest-windows-amd64.exe
+```
+
 The default `linux-amd64` release is built as PIE because stripped static `EXEC` binaries can segfault during startup in some Ubuntu WSL2 environments. Use `make linux-amd64-static` only for diagnostics.
 
 ## Commands
