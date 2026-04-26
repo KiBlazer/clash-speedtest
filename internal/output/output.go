@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"text/tabwriter"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"clash-speedtest/internal/score"
 )
@@ -23,23 +24,20 @@ func WriteTable(w io.Writer, results []score.NodeResult) error {
 		)
 	}
 
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "RANK\tNODE\tSCORE\tAI\tDEV\tSPEED\tSTABILITY\tFLAGS")
+	rows := [][]string{{"RANK", "NODE", "SCORE", "AI", "DEV", "SPEED", "STABILITY", "FLAGS"}}
 	for i, result := range results {
-		fmt.Fprintf(tw, "%d\t%s\t%.1f\t%s\t%s\t%.1f Mbps\t%s\t%s\n",
-			i+1,
+		rows = append(rows, []string{
+			fmt.Sprintf("%d", i+1),
 			result.NodeName,
-			result.Score,
+			fmt.Sprintf("%.1f", result.Score),
 			aiStatus(result),
 			devStatus(result),
-			mbps(result),
+			fmt.Sprintf("%.1f Mbps", mbps(result)),
 			stability(result),
 			flags(result),
-		)
+		})
 	}
-	if err := tw.Flush(); err != nil {
-		return err
-	}
+	writeAlignedRows(w, rows)
 
 	writeFailureDetails(w, results)
 	return nil
@@ -178,4 +176,80 @@ func shortFailureLabel(failure string) string {
 		reason = "no-targets"
 	}
 	return target + "-" + reason
+}
+
+func writeAlignedRows(w io.Writer, rows [][]string) {
+	if len(rows) == 0 {
+		return
+	}
+	widths := make([]int, len(rows[0]))
+	for _, row := range rows {
+		for i, cell := range row {
+			if width := displayWidth(cell); width > widths[i] {
+				widths[i] = width
+			}
+		}
+	}
+	for _, row := range rows {
+		for i, cell := range row {
+			if i > 0 {
+				fmt.Fprint(w, "  ")
+			}
+			fmt.Fprint(w, cell)
+			if i < len(row)-1 {
+				fmt.Fprint(w, strings.Repeat(" ", widths[i]-displayWidth(cell)))
+			}
+		}
+		fmt.Fprintln(w)
+	}
+}
+
+func displayIndex(text string, needle string) int {
+	index := strings.Index(text, needle)
+	if index < 0 {
+		return -1
+	}
+	return displayWidth(text[:index])
+}
+
+func displayWidth(text string) int {
+	width := 0
+	for len(text) > 0 {
+		r, size := utf8.DecodeRuneInString(text)
+		text = text[size:]
+		width += runeWidth(r)
+	}
+	return width
+}
+
+func runeWidth(r rune) int {
+	if r == utf8.RuneError {
+		return 1
+	}
+	if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || r == '\ufe0f' {
+		return 0
+	}
+	if isWideRune(r) {
+		return 2
+	}
+	return 1
+}
+
+func isWideRune(r rune) bool {
+	switch {
+	case r >= 0x1100 && r <= 0x115f,
+		r >= 0x2329 && r <= 0x232a,
+		r >= 0x2e80 && r <= 0xa4cf,
+		r >= 0xac00 && r <= 0xd7a3,
+		r >= 0xf900 && r <= 0xfaff,
+		r >= 0xfe10 && r <= 0xfe19,
+		r >= 0xfe30 && r <= 0xfe6f,
+		r >= 0xff00 && r <= 0xff60,
+		r >= 0xffe0 && r <= 0xffe6,
+		r >= 0x1f1e6 && r <= 0x1f1ff,
+		r >= 0x1f300 && r <= 0x1faff:
+		return true
+	default:
+		return false
+	}
 }
