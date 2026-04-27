@@ -60,16 +60,34 @@ func GroupWithOptions(ctx context.Context, cfg config.Config, client Clash, meas
 func groupWithOptions(ctx context.Context, cfg config.Config, client Clash, measurerFactory func(node string) Measurer, groupName, original string, options []string, cooldown time.Duration, progress func(current, total int, node string)) ([]score.NodeResult, []string, error) {
 	results := make([]score.NodeResult, 0, len(options))
 	warnings := []string{}
+	var stopped error
 	for i, node := range options {
+		if err := ctx.Err(); err != nil {
+			stopped = err
+			break
+		}
 		if progress != nil {
 			progress(i+1, len(options), node)
 		}
 		if err := client.Select(ctx, groupName, node); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				stopped = ctxErr
+				break
+			}
 			results = append(results, score.Calculate(score.NodeResult{NodeName: node, Failures: []string{err.Error()}}, weightsFromConfig(cfg)))
 			continue
 		}
 		if cooldown > 0 {
-			time.Sleep(cooldown)
+			timer := time.NewTimer(cooldown)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				stopped = ctx.Err()
+			case <-timer.C:
+			}
+			if stopped != nil {
+				break
+			}
 		}
 		targetResults, runErr := measurerFactory(node).Run(ctx, targetsFromConfig(cfg))
 		nodeResult := score.NodeResult{NodeName: node, Targets: targetResults}
@@ -77,14 +95,20 @@ func groupWithOptions(ctx context.Context, cfg config.Config, client Clash, meas
 			nodeResult.Failures = append(nodeResult.Failures, runErr.Error())
 		}
 		results = append(results, score.Calculate(nodeResult, weightsFromConfig(cfg)))
+		if err := ctx.Err(); err != nil {
+			stopped = err
+			break
+		}
 	}
 	if original != "" {
-		if err := client.Select(ctx, groupName, original); err != nil {
+		restoreCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := client.Select(restoreCtx, groupName, original); err != nil {
 			warnings = append(warnings, "failed to restore original node: "+err.Error())
 		}
 	}
 	score.Sort(results)
-	return results, warnings, nil
+	return results, warnings, stopped
 }
 
 func FilterOptions(options []string, keyword string) []string {

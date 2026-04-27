@@ -2,6 +2,31 @@
 
 `clash-speedtest` is a Go CLI for measuring real Clash Verge proxy quality. It is tuned for AI programming workflows, with default targets for OpenAI, GitHub, npm, and reference download throughput.
 
+## Quick Start
+
+Download a binary from GitHub Releases, then verify the checksum from `SHA256SUMS`.
+
+Linux:
+
+```bash
+chmod +x ./clash-speedtest-linux-amd64
+./clash-speedtest-linux-amd64 current --proxy http://127.0.0.1:7897
+```
+
+Windows PowerShell:
+
+```powershell
+Expand-Archive .\clash-speedtest-windows-amd64.zip -DestinationPath .\clash-speedtest -Force
+cd .\clash-speedtest
+.\clash-speedtest-windows-amd64.exe current --proxy http://127.0.0.1:7897
+```
+
+`current` only checks the currently selected Clash node. To test every node in a group, Clash Verge must expose its External Controller API.
+
+```bash
+clash-speedtest group AnyTLS --controller http://127.0.0.1:9090 --proxy http://127.0.0.1:7897
+```
+
 ## Build
 
 ```bash
@@ -24,6 +49,13 @@ bin/clash-speedtest-windows-amd64.exe
 ```
 
 The default `linux-amd64` release is built as PIE because stripped static `EXEC` binaries can segfault during startup in some Ubuntu WSL2 environments. Use `make linux-amd64-static` only for diagnostics.
+
+GitHub Releases are created from tags:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
 
 ## Commands
 
@@ -99,6 +131,9 @@ clash-speedtest targets list
 
 `current` mode only needs the local proxy port. `groups` and `group` mode require Clash Verge's External Controller.
 
+- Proxy port: carries real test traffic, commonly `7897`, `7890`, or `7891`.
+- Controller port: manages Clash groups and node selection, commonly `9090` or a custom External Controller port.
+
 Default config path:
 
 ```text
@@ -157,3 +192,32 @@ proxy = "http://127.0.0.1:7897"
 - `group` switches nodes one at a time and attempts to restore the original node afterward.
 - The tool is for node quality verification. It does not apply the recommended node after testing.
 - A failed target or failed node is recorded in the result instead of aborting the whole group test.
+- If the process is killed forcefully, Clash may remain on the last tested node. Normal timeout or Ctrl+C cancellation attempts to restore the original node before exiting.
+
+## Troubleshooting
+
+If interactive startup cannot detect Clash Verge, specify the ports explicitly:
+
+```bash
+clash-speedtest current --proxy http://127.0.0.1:7897
+clash-speedtest groups --controller http://127.0.0.1:9090
+```
+
+On Windows, PowerShell requires `.\` for executables in the current directory:
+
+```powershell
+.\clash-speedtest-windows-amd64.exe --help
+```
+
+If `groups` fails but `current` works, the proxy port is available but the Controller API is not. Enable External Controller in Clash Verge, then retry:
+
+```powershell
+curl.exe -v http://127.0.0.1:9090/proxies
+```
+
+If WSL2 cannot reach a Windows-side proxy on `127.0.0.1`, try the Windows host address:
+
+```bash
+WIN_HOST=$(ip route | awk '/default/ {print $3}')
+clash-speedtest current --proxy http://$WIN_HOST:7897
+```

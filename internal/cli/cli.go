@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"clash-speedtest/internal/app"
@@ -36,14 +39,14 @@ type options struct {
 }
 
 func Run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int {
+	ctx := signalContext(context.Background())
 	if len(args) == 0 {
-		return runInteractive(context.Background(), stdin, stdout, stderr)
+		return runInteractive(ctx, stdin, stdout, stderr)
 	}
 	if args[0] == "--help" || args[0] == "-h" {
 		printHelp(stdout)
 		return 0
 	}
-	ctx := context.Background()
 	switch args[0] {
 	case "current":
 		return runCurrent(ctx, args[1:], stdout, stderr)
@@ -62,6 +65,18 @@ func Run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 	}
 }
 
+func signalContext(parent context.Context) context.Context {
+	ctx, _ := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+	return ctx
+}
+
+func commandContext(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if timeout > 0 {
+		return context.WithTimeout(parent, timeout)
+	}
+	return context.WithCancel(parent)
+}
+
 func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer) int {
 	input := bufio.NewReader(stdin)
 	fmt.Fprintln(stdout, "Detecting Clash Verge...")
@@ -73,7 +88,7 @@ func runInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 	controller, err := detect.Controller(ctx, controllerCandidates(cfg.Clash.Controller))
 	if err != nil {
 		fmt.Fprintln(stderr, "could not detect Controller:", err)
-		fmt.Fprintln(stderr, "try: clash-speedtest groups --controller unix:///tmp/verge/verge-mihomo.sock")
+		fmt.Fprintln(stderr, controllerHint())
 		return 1
 	}
 	cfg.Clash.Controller = controller
@@ -155,6 +170,13 @@ func controllerCandidates(configured string) []string {
 	return append(candidates, "unix:///tmp/verge/verge-mihomo.sock", "http://127.0.0.1:9090")
 }
 
+func controllerHint() string {
+	if runtime.GOOS == "windows" {
+		return "try: clash-speedtest groups --controller http://127.0.0.1:9090; if it fails, enable External Controller in Clash Verge"
+	}
+	return "try: clash-speedtest groups --controller http://127.0.0.1:9090 or unix:///tmp/verge/verge-mihomo.sock"
+}
+
 func proxyCandidates(configured string) []string {
 	candidates := []string{}
 	if configured != "" {
@@ -177,7 +199,13 @@ func runCurrent(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	ctx, cancel := commandContext(ctx, opts.timeout)
+	defer cancel()
 	results, err := app.Current(ctx, cfg, app.DefaultMeasurer(cfg.Clash.Proxy))
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		fmt.Fprintln(stderr, ctxErr)
+		return 1
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -199,6 +227,8 @@ func runGroups(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	ctx, cancel := commandContext(ctx, opts.timeout)
+	defer cancel()
 	groups, err := app.Groups(ctx, app.NewClashClient(cfg))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -221,6 +251,8 @@ func runGroup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	ctx, cancel := commandContext(ctx, opts.timeout)
+	defer cancel()
 	client := app.NewClashClient(cfg)
 	groupName := ""
 	if len(rest) > 0 {

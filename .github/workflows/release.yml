@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+          cache: true
+      - run: make release
+      - name: Package artifacts
+        run: |
+          mkdir -p dist
+          cp bin/clash-speedtest-linux-amd64 dist/
+          cp bin/clash-speedtest-linux-arm64 dist/
+          cp bin/clash-speedtest-windows-amd64.exe dist/
+          cd dist
+          zip clash-speedtest-windows-amd64.zip clash-speedtest-windows-amd64.exe
+          sha256sum clash-speedtest-linux-amd64 clash-speedtest-linux-arm64 clash-speedtest-windows-amd64.exe clash-speedtest-windows-amd64.zip > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/clash-speedtest-linux-amd64
+            dist/clash-speedtest-linux-arm64
+            dist/clash-speedtest-windows-amd64.zip
+            dist/SHA256SUMS

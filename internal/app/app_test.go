@@ -40,10 +40,19 @@ func (f *fakeClash) Select(ctx context.Context, groupName, nodeName string) erro
 }
 
 type fakeMeasurer struct {
-	err error
+	err     error
+	cancel  context.CancelFunc
+	blocked bool
 }
 
 func (f fakeMeasurer) Run(ctx context.Context, targets []measure.Target) ([]measure.TargetResult, error) {
+	if f.cancel != nil {
+		f.cancel()
+	}
+	if f.blocked {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	return []measure.TargetResult{{Name: "openai", Kind: "http", Success: f.err == nil, Duration: 10 * time.Millisecond, Error: errString(f.err)}}, f.err
 }
 
@@ -134,6 +143,30 @@ func TestGroupWithOptionsTestsOnlyProvidedNodes(t *testing.T) {
 		t.Fatalf("results = %#v", results)
 	}
 	want := []string{"新加坡-a", "node-a"}
+	if strings.Join(client.selected, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("selected = %#v, want %#v", client.selected, want)
+	}
+}
+
+func TestGroupRestoresOriginalWhenContextIsCanceled(t *testing.T) {
+	client := &fakeClash{group: clash.Group{Name: "AI", Now: "node-a", Options: []string{"node-a", "node-b"}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	results, warnings, err := Group(ctx, config.Default(), client, func(node string) Measurer {
+		if node == "node-b" {
+			return fakeMeasurer{cancel: cancel}
+		}
+		return fakeMeasurer{}
+	}, "AI", 0)
+	if err == nil {
+		t.Fatalf("expected cancellation error")
+	}
+	if len(results) != 2 {
+		t.Fatalf("results = %#v", results)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %#v", warnings)
+	}
+	want := []string{"node-a", "node-b", "node-a"}
 	if strings.Join(client.selected, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("selected = %#v, want %#v", client.selected, want)
 	}

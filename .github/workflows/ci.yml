@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+          cache: true
+      - run: go test ./...
+      - run: go vet ./...
+      - run: make release
+      - name: Check generated binaries
+        run: |
+          file bin/clash-speedtest-linux-amd64
+          file bin/clash-speedtest-linux-arm64
+          file bin/clash-speedtest-windows-amd64.exe
+          sha256sum bin/clash-speedtest-* > SHA256SUMS
+          cat SHA256SUMS

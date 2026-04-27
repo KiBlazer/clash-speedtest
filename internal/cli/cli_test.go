@@ -4,8 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"clash-speedtest/internal/clash"
 )
@@ -42,6 +46,61 @@ func TestRunHelpPrintsCommands(t *testing.T) {
 		if !strings.Contains(stdout.String(), want) {
 			t.Fatalf("stdout = %q, want %q", stdout.String(), want)
 		}
+	}
+}
+
+func TestRunCurrentHonorsTimeout(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.toml")
+	config := `
+[clash]
+controller = "http://127.0.0.1:9090"
+proxy = "http://127.0.0.1:1"
+
+[score]
+connectivity_weight = 0.45
+latency_weight = 0.30
+throughput_weight = 0.20
+stability_weight = 0.05
+
+[[targets]]
+name = "slow"
+kind = "http"
+url = "http://10.255.255.1/"
+timeout = "5s"
+weight = 1.0
+expect_status = [200]
+`
+	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	var stdout, stderr bytes.Buffer
+	start := time.Now()
+	code := Run([]string{"current", "--config", configPath, "--timeout", "1ns"}, strings.NewReader(""), &stdout, &stderr)
+	if code == 0 {
+		t.Fatalf("expected timeout exit, stdout=%q stderr=%q", stdout.String(), stderr.String())
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("timeout took too long: %s", elapsed)
+	}
+	if !strings.Contains(stderr.String(), "deadline") && !strings.Contains(stderr.String(), "timeout") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestControllerHintMatchesPlatform(t *testing.T) {
+	hint := controllerHint()
+	if runtime.GOOS == "windows" {
+		if strings.Contains(hint, "unix://") {
+			t.Fatalf("windows hint should not mention unix socket: %q", hint)
+		}
+		if !strings.Contains(hint, "External Controller") {
+			t.Fatalf("windows hint should mention External Controller: %q", hint)
+		}
+		return
+	}
+	if !strings.Contains(hint, "9090") || !strings.Contains(hint, "unix://") {
+		t.Fatalf("hint = %q", hint)
 	}
 }
 
